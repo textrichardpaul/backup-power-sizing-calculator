@@ -703,9 +703,20 @@
           var wh = row.watts * (row.duty / 100) * effectiveHours(row, D) * row.qty;
           totalWh += wh;
           dailyWh += row.watts * (row.duty / 100) * correctFieldValue("hours", row.hours) * row.qty;
-          running += row.watts * row.qty;
-          var extra = row.start - row.watts;
-          if (extra > surgeExtra) { surgeExtra = extra; surgeDevice = row; }
+          /* Peak, surge and inverter figures count only devices that
+             are actually drawing: a row with quantity 0, run share 0,
+             hours 0, or watts 0 contributes no running watts and no
+             start-up surge, so an absent or switched-off device cannot
+             raise the peak or the minimum inverter size. */
+          var drawing = correctFieldValue("qty", row.qty) > 0 &&
+            correctFieldValue("duty", row.duty) > 0 &&
+            correctFieldValue("hours", row.hours) > 0 &&
+            correctFieldValue("watts", row.watts) > 0;
+          if (drawing) {
+            running += row.watts * row.qty;
+            var extra = row.start - row.watts;
+            if (extra > surgeExtra) { surgeExtra = extra; surgeDevice = row; }
+          }
           row._wh = wh;
         });
         var peak = running + Math.max(0, surgeExtra);
