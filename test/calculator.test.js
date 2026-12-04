@@ -291,5 +291,61 @@ check("Focus after list rebuild", "target after removal with empty list is null"
   api.focusTargetAfterRemoval([], 0), null);
 check("Focus after list rebuild", "no focus info gives no selector",
   api.focusSelectorAfterRebuild(null, focusRows), null);
+
+/* ---------- Case 10: peak and surge count only drawing devices (v1.2 defect 1) ----------
+   Peak power, the start-up surge and the minimum inverter size must
+   count only devices that are actually drawing. A row with quantity 0,
+   run share 0, hours 0, or watts 0 contributes no running watts and
+   no surge extra.
+   Fridge at quantity 0 plus five LED lights for 12 h: the lights use
+   10 x 6 x 5 = 300 Wh, running is 50 W, there is no surge, peak is
+   50 W, and the smallest inverter step clearing 50 W is 300 W. The
+   absent fridge's 650 W surge extra (800 - 150) must not appear, and
+   no surge verdict may fire for it.
+   A fridge alone at run share 0 or hours 0 uses 0 Wh and must show
+   0 W running, peak and inverter, with no surge device. */
+console.log("Case: Peak and surge count only drawing devices");
+const fridgeQty0 = api.makeRow("fridge", 1);
+fridgeQty0.qty = 0;
+const lights5 = api.makeRow("lights", 5);
+api.state.rows = [fridgeQty0, lights5];
+api.state.durationHours = 12;
+const qty0Result = api.compute();
+check("Peak and surge", "qty 0 fridge plus lights totalWh", qty0Result.totalWh, 300);
+check("Peak and surge", "qty 0 fridge plus lights running", qty0Result.running, 50);
+check("Peak and surge", "qty 0 fridge plus lights surgeExtra", qty0Result.surgeExtra, 0);
+check("Peak and surge", "qty 0 fridge plus lights peak", qty0Result.peak, 50);
+check("Peak and surge", "qty 0 fridge plus lights inverter", qty0Result.inverter, 300);
+check("Peak and surge", "qty 0 fridge gives no surge device", qty0Result.surgeDevice, null);
+check("Peak and surge", "qty 0 fridge quotes no surge verdict",
+  api.buildVerdicts(qty0Result).some((v) => v.text.includes("start-up surge")), false);
+const fridgeDuty0 = api.makeRow("fridge", 1);
+fridgeDuty0.duty = 0;
+api.state.rows = [fridgeDuty0];
+api.state.durationHours = 24;
+const duty0Result = api.compute();
+check("Peak and surge", "run share 0 fridge totalWh", duty0Result.totalWh, 0);
+check("Peak and surge", "run share 0 fridge running", duty0Result.running, 0);
+check("Peak and surge", "run share 0 fridge surgeExtra", duty0Result.surgeExtra, 0);
+check("Peak and surge", "run share 0 fridge peak", duty0Result.peak, 0);
+check("Peak and surge", "run share 0 fridge inverter", duty0Result.inverter, 0);
+const fridgeHours0 = api.makeRow("fridge", 1);
+fridgeHours0.hours = 0;
+api.state.rows = [fridgeHours0];
+api.state.durationHours = 24;
+const hours0Result = api.compute();
+check("Peak and surge", "hours 0 fridge totalWh", hours0Result.totalWh, 0);
+check("Peak and surge", "hours 0 fridge running", hours0Result.running, 0);
+check("Peak and surge", "hours 0 fridge surgeExtra", hours0Result.surgeExtra, 0);
+check("Peak and surge", "hours 0 fridge peak", hours0Result.peak, 0);
+check("Peak and surge", "hours 0 fridge inverter", hours0Result.inverter, 0);
+const fridgeWatts0 = api.makeRow("fridge", 1);
+fridgeWatts0.watts = 0;
+api.state.rows = [fridgeWatts0];
+api.state.durationHours = 24;
+const watts0Result = api.compute();
+check("Peak and surge", "watts 0 fridge running", watts0Result.running, 0);
+check("Peak and surge", "watts 0 fridge peak", watts0Result.peak, 0);
+check("Peak and surge", "watts 0 fridge inverter", watts0Result.inverter, 0);
 console.log(failures === 0 ? "\nAll checks passed." : "\n" + failures + " check(s) FAILED.");
 process.exit(failures === 0 ? 0 : 1);
