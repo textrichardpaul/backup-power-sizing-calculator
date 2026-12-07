@@ -727,6 +727,13 @@
         }
         var overMax = totalWh > 0 && recClass === 0;
         if (overMax) recClass = CAPACITY_CLASSES[CAPACITY_CLASSES.length - 1];
+        /* A class is a real recommendation only when there is a
+           positive energy need that fits within the largest class.
+           An empty or zero draw list has no recommendation, and an
+           over maximum need has none either (the answer card says
+           "Over 10,000 Wh"), so the runtime table must not mark any
+           row as the pick in those cases. */
+        var hasRecommendation = totalWh > 0 && !overMax;
         var inverter = 0;
         for (var j = 0; j < INVERTER_STEPS.length; j++) {
           if (INVERTER_STEPS[j] >= peak && peak > 0) { inverter = INVERTER_STEPS[j]; break; }
@@ -736,7 +743,7 @@
         return {
           totalWh: totalWh, dailyWh: dailyWh, running: running, peak: peak,
           surgeExtra: Math.max(0, surgeExtra), surgeDevice: surgeDevice,
-          recClass: recClass, overMax: overMax, inverter: inverter, avgDraw: avgDraw,
+          recClass: recClass, overMax: overMax, hasRecommendation: hasRecommendation, inverter: inverter, avgDraw: avgDraw,
           needNameplate: needNameplate
         };
       }
@@ -865,9 +872,10 @@
         tbody.innerHTML = "";
         RUNTIME_CLASSES.forEach(function (c) {
           var tr = document.createElement("tr");
-          if (c === r.recClass) tr.className = "pick";
+          var isPick = r.hasRecommendation && c === r.recClass;
+          if (isPick) tr.className = "pick";
           var run = r.avgDraw > 0 ? (c * USABLE) / r.avgDraw : 0;
-          tr.innerHTML = "<td>" + fmt(c) + " Wh" + (c === r.recClass ? " (your size)" : "") + "</td><td>" + (has ? fmtHours(run) : "-") + "</td>";
+          tr.innerHTML = "<td>" + fmt(c) + " Wh" + (isPick ? " (your size)" : "") + "</td><td>" + (has ? fmtHours(run) : "-") + "</td>";
           tbody.appendChild(tr);
         });
 
