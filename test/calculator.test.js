@@ -347,5 +347,37 @@ const watts0Result = api.compute();
 check("Peak and surge", "watts 0 fridge running", watts0Result.running, 0);
 check("Peak and surge", "watts 0 fridge peak", watts0Result.peak, 0);
 check("Peak and surge", "watts 0 fridge inverter", watts0Result.inverter, 0);
+/* ---------- Case 11: runtime table pick only for a real recommendation (v1.2 defect 2) ----------
+   The runtime table must mark a station size as "(your size)" only
+   when there is a real recommendation of that size. An empty list,
+   or a list that draws nothing, has no recommendation even though
+   the calculation returns the 300 Wh class internally. A bundle
+   needing more than the largest class has no recommendation either:
+   the answer card says "Over 10,000 Wh", so the 10,000 Wh row must
+   not be marked as the pick. A normal bundle keeps its pick.
+   Three space heaters: 1,500 W x 8 h x 3 = 36,000 Wh, nameplate
+   36,000 x 1.25 / 0.85 = 52,941.18, above every class. */
+console.log("Case: Runtime table pick only for a real recommendation");
+api.state.rows = [];
+api.state.durationHours = 24;
+const emptyResult = api.compute();
+check("Runtime table pick", "empty list totalWh", emptyResult.totalWh, 0);
+check("Runtime table pick", "empty list hasRecommendation", emptyResult.hasRecommendation, false);
+const zeroDrawRow = api.makeRow("fridge", 1);
+zeroDrawRow.duty = 0;
+api.state.rows = [zeroDrawRow];
+api.state.durationHours = 24;
+const zeroDrawResult = api.compute();
+check("Runtime table pick", "zero draw totalWh", zeroDrawResult.totalWh, 0);
+check("Runtime table pick", "zero draw hasRecommendation", zeroDrawResult.hasRecommendation, false);
+const overResult = runCase("Three space heaters over maximum (24 h)",
+  [["heater", 3]], 24,
+  { totalWh: 36000, needNameplate: 52941.18, recClass: 10000, overMax: true });
+check("Runtime table pick", "over maximum hasRecommendation", overResult.hasRecommendation, false);
+const normalResult = runCase("Fridge only has a recommendation (24 h)",
+  [["fridge", 1]], 24,
+  { totalWh: 1800, recClass: 3600, overMax: false });
+check("Runtime table pick", "normal bundle hasRecommendation", normalResult.hasRecommendation, true);
+
 console.log(failures === 0 ? "\nAll checks passed." : "\n" + failures + " check(s) FAILED.");
 process.exit(failures === 0 ? 0 : 1);
