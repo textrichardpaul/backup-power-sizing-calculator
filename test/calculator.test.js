@@ -52,7 +52,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(
-  src + "\n;globalThis.__api = { compute: compute, makeRow: makeRow, buildVerdicts: buildVerdicts, correctFieldValue: correctFieldValue, correctDurationValue: correctDurationValue, heaterRuntimeHours: heaterRuntimeHours, focusTargetAfterRemoval: focusTargetAfterRemoval, focusSelectorAfterRebuild: focusSelectorAfterRebuild, state: state, USABLE: USABLE };",
+  src + "\n;globalThis.__api = { compute: compute, makeRow: makeRow, buildVerdicts: buildVerdicts, correctFieldValue: correctFieldValue, correctDurationValue: correctDurationValue, heaterRuntimeHours: heaterRuntimeHours, cpapSleepHours: cpapSleepHours, focusTargetAfterRemoval: focusTargetAfterRemoval, focusSelectorAfterRebuild: focusSelectorAfterRebuild, state: state, USABLE: USABLE };",
   sandbox
 );
 const api = sandbox.__api;
@@ -378,6 +378,56 @@ const normalResult = runCase("Fridge only has a recommendation (24 h)",
   [["fridge", 1]], 24,
   { totalWh: 1800, recClass: 3600, overMax: false });
 check("Runtime table pick", "normal bundle hasRecommendation", normalResult.hasRecommendation, true);
+
+/* ---------- Case 12: CPAP verdict uses its own settings (v1.2 defect 3) ----------
+   The CPAP verdict must use the CPAP's own settings (watts, count,
+   run share, and hours a day), not watts and quantity only, and must
+   not fire when the CPAP draws nothing, even if another row in the
+   list is drawing.
+   Default CPAP: 60 W at 100% run share, one unit, so a 1,000 Wh
+   station runs it for (1,000 x 0.85) / 60 = 14.17 hours of sleep,
+   quoted as roughly 14 hours.
+   CPAP at 50% run share: draw is 30 W, so (1,000 x 0.85) / 30 =
+   28.33 hours, quoted as roughly 28 hours. Watts and quantity alone
+   would still have quoted 14 hours.
+   A CPAP with watts, run share, hours, or count set to 0 draws
+   nothing, so its sleep figure is 0 and no CPAP verdict is quoted,
+   even alongside a WiFi row that is drawing (the old code divided
+   by the CPAP's zero watts and quoted Infinity hours). */
+console.log("Case: CPAP verdict uses its own settings");
+const cpapDefault = api.makeRow("cpap", 1);
+check("CPAP verdict settings", "default CPAP sleep hours", api.cpapSleepHours(cpapDefault), 14.17, 0.01);
+const cpapHalf = api.makeRow("cpap", 1);
+cpapHalf.duty = 50;
+check("CPAP verdict settings", "50 percent run share sleep hours", api.cpapSleepHours(cpapHalf), 28.33, 0.01);
+api.state.rows = [cpapHalf, api.makeRow("wifi", 1)];
+api.state.durationHours = 12;
+const cpapHalfResult = api.compute();
+const cpapHalfLine = api.buildVerdicts(cpapHalfResult).map((v) => v.text).find((t) => t.includes("hours of sleep"));
+check("CPAP verdict settings", "50 percent run share verdict mentions roughly 28 hours",
+  typeof cpapHalfLine === "string" && cpapHalfLine.includes("roughly 28 hours of sleep"), true);
+const cpapWatts0 = api.makeRow("cpap", 1);
+cpapWatts0.watts = 0;
+check("CPAP verdict settings", "watts 0 sleep hours is 0", api.cpapSleepHours(cpapWatts0), 0);
+api.state.rows = [cpapWatts0, api.makeRow("wifi", 1)];
+api.state.durationHours = 12;
+const cpapWatts0Result = api.compute();
+check("CPAP verdict settings", "watts 0 quotes no CPAP verdict",
+  api.buildVerdicts(cpapWatts0Result).some((v) => v.text.includes("hours of sleep")), false);
+const cpapDuty0 = api.makeRow("cpap", 1);
+cpapDuty0.duty = 0;
+check("CPAP verdict settings", "run share 0 sleep hours is 0", api.cpapSleepHours(cpapDuty0), 0);
+api.state.rows = [cpapDuty0, api.makeRow("wifi", 1)];
+api.state.durationHours = 12;
+const cpapDuty0Result = api.compute();
+check("CPAP verdict settings", "run share 0 quotes no CPAP verdict",
+  api.buildVerdicts(cpapDuty0Result).some((v) => v.text.includes("hours of sleep")), false);
+const cpapHours0 = api.makeRow("cpap", 1);
+cpapHours0.hours = 0;
+check("CPAP verdict settings", "hours 0 sleep hours is 0", api.cpapSleepHours(cpapHours0), 0);
+const cpapQty0 = api.makeRow("cpap", 1);
+cpapQty0.qty = 0;
+check("CPAP verdict settings", "count 0 sleep hours is 0", api.cpapSleepHours(cpapQty0), 0);
 
 console.log(failures === 0 ? "\nAll checks passed." : "\n" + failures + " check(s) FAILED.");
 process.exit(failures === 0 ? 0 : 1);
