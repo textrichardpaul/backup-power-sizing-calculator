@@ -775,6 +775,22 @@
         return (recClass * USABLE) / avgDraw;
       }
 
+      /* Hours of sleep a 1,000 Wh station runs a CPAP for, using the
+         CPAP's own settings: its watts, count, run share, and hours a
+         day (each corrected by correctFieldValue, the same corrections
+         the sizing maths uses). The draw while in use is watts times
+         run share times count, so a CPAP at half run share runs twice
+         as long. Returns 0 when the CPAP draws nothing (watts, run
+         share, hours, or count set to 0), so the verdict can be
+         skipped instead of quoting an endless runtime. */
+      function cpapSleepHours(cpap) {
+        var draw = correctFieldValue("watts", cpap.watts) *
+          (correctFieldValue("duty", cpap.duty) / 100) *
+          correctFieldValue("qty", cpap.qty);
+        if (draw <= 0 || correctFieldValue("hours", cpap.hours) <= 0) return 0;
+        return (1000 * USABLE) / draw;
+      }
+
       function buildVerdicts(r) {
         var out = [];
         if (!state.rows.length) return out;
@@ -809,9 +825,11 @@
         }
         /* CPAP guidance */
         var cpap = state.rows.filter(function (x) { return x.id === "cpap"; })[0];
-        if (cpap && r.avgDraw > 0) {
-          var night = (1000 * USABLE) / (cpap.watts * cpap.qty);
-          out.push({ text: "A CPAP is a light load. Even a 1,000 Wh station runs one for roughly " + Math.floor(night) + " hours of sleep, with power to spare for lights and phones." });
+        if (cpap) {
+          var night = cpapSleepHours(cpap);
+          if (night > 0) {
+            out.push({ text: "A CPAP is a light load. Even a 1,000 Wh station runs one for roughly " + Math.floor(night) + " hours of sleep, with power to spare for lights and phones." });
+          }
         }
         return out;
       }
