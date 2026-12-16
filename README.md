@@ -7,6 +7,10 @@ peak power the station must handle, and the station size class to look for.
 
 By Richard Paul. Released under the MIT License (see LICENSE).
 
+[![Tests](https://github.com/textrichardpaul/backup-power-sizing-calculator/actions/workflows/tests.yml/badge.svg)](https://github.com/textrichardpaul/backup-power-sizing-calculator/actions/workflows/tests.yml)
+
+Latest release: [v1.1.0](https://github.com/textrichardpaul/backup-power-sizing-calculator/releases/tag/v1.1.0)
+
 ## What it does
 
 - A built-in catalogue of 21 common household devices, each with a typical
